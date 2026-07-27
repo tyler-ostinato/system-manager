@@ -1,0 +1,22 @@
+services:
+  system-manager:
+    build: .
+    # kind's kubeconfig points the API server at 127.0.0.1:<port> on the host,
+    # which only resolves correctly if the container shares the host network.
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${HOME}/.kube:/kube:ro
+      - ${HOME}/development:/watch:ro
+      - ${HOME}/.config/rclone:/root/.config/rclone:ro
+      - ./data:/data
+    environment:
+      - HOSTNAME=0.0.0.0
+      - PORT=3300
+      - KUBECONFIG=/kube/config
+      - SQLITE_PATH=/data/system-manager.db
+      - WATCH_ROOT=/watch
+      - DOCKER_SOCKET=/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-999}"
+    restart: unless-stopped

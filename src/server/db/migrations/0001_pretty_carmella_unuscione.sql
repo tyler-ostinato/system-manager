@@ -1,0 +1,1 @@
+ALTER TABLE `rclone_jobs` ADD `filter_rules` text;

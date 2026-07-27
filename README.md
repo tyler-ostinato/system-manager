@@ -29,6 +29,39 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## rclone backup setup
+
+Backup jobs are managed at `/settings/rclone`, but the app itself can't create rclone **remotes** — only jobs that reference one. Remotes must be defined in `rclone.conf` on the host first.
+
+### 1. Create the remote on the host
+
+`docker-compose.yml` mounts `~/.config/rclone` into the container read-only, so any remote created on the host with the `rclone` CLI is automatically visible to the app. Example for a GCS remote:
+
+```bash
+rclone config create gcs "google cloud storage" \
+  project_number <your-gcp-project-id> \
+  service_account_file /watch/config-backup/gcs-key.json \
+  bucket_policy_only true
+```
+
+**Important:** any file paths inside the remote config (like `service_account_file`) must be paths as seen *inside the container*, not host paths. `docker-compose.yml` mounts `${HOME}/development` to `/watch` (read-only) — so a key file at `~/development/config-backup/gcs-key.json` on the host must be referenced as `/watch/config-backup/gcs-key.json` in `rclone.conf`, or rclone will fail with `no such file or directory` when the job runs inside the container.
+
+To update an existing remote:
+
+```bash
+rclone config update gcs service_account_file /watch/config-backup/gcs-key.json
+```
+
+### 2. Create the job in the UI
+
+Under "New backup job", `sourcePath` should also use the container-visible path (e.g. `/watch/jellyfin/configs`), and `remoteTarget` references the remote by name (e.g. `gcs:my-bucket/jellyfin`).
+
+Optional per-job "Filter rules" (rclone filter syntax, e.g. `- transcodes/**`) exclude ephemeral/noise paths. Common secret-bearing filenames (`.env`, `*.pem`, `*credentials*.json`, `.aws/**`, `.kube/**`, etc.) are always excluded automatically, regardless of filter rules — see `src/server/rclone/secretsFilter.ts`.
+
+### 3. Verify
+
+Trigger a manual run from the jobs table and click the job row to view recent run logs before trusting the schedule.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
