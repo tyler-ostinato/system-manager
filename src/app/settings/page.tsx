@@ -4,6 +4,7 @@ import { GitBranch, Boxes, DatabaseBackup } from "lucide-react";
 
 const items = [
   { href: "/settings/repos", title: "Git repositories", description: "Choose which repos under /watch are monitored.", icon: GitBranch },
+  { href: "/settings/docker", title: "Docker containers", description: "Choose which containers are shown on the Apps page.", icon: Boxes },
   { href: "/settings/k8s", title: "Kubernetes namespaces", description: "Choose which namespaces are monitored.", icon: Boxes },
   { href: "/settings/rclone", title: "Backup jobs", description: "Manage rclone jobs (also editable from the Backups page).", icon: DatabaseBackup },
 ];

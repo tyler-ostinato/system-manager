@@ -12,23 +12,34 @@ function mapHealth(healthStatus: string | undefined, state: string): HealthLevel
   return "unknown";
 }
 
-export async function getDockerHealth(): Promise<DockerContainerHealth[]> {
+export async function listAllContainerNames(): Promise<string[]> {
+  const containers = await docker.listContainers({ all: true });
+  return containers.map((c) => c.Names[0]?.replace(/^\//, "") ?? c.Id.slice(0, 12));
+}
+
+export async function getDockerHealth(nameFilter: Set<string> | null): Promise<DockerContainerHealth[]> {
   const containers = await docker.listContainers({ all: true });
 
   const results = await Promise.all(
-    containers.map(async (c) => {
-      const info = await docker.getContainer(c.Id).inspect();
-      const healthStatus = info.State.Health?.Status;
-      return {
-        id: c.Id.slice(0, 12),
-        name: c.Names[0]?.replace(/^\//, "") ?? c.Id.slice(0, 12),
-        image: c.Image,
-        state: info.State.Status,
-        health: mapHealth(healthStatus, info.State.Status),
-        restartCount: info.RestartCount,
-        status: c.Status,
-      } satisfies DockerContainerHealth;
-    })
+    containers
+      .filter((c) => {
+        if (!nameFilter) return true;
+        const name = c.Names[0]?.replace(/^\//, "") ?? c.Id.slice(0, 12);
+        return nameFilter.has(name);
+      })
+      .map(async (c) => {
+        const info = await docker.getContainer(c.Id).inspect();
+        const healthStatus = info.State.Health?.Status;
+        return {
+          id: c.Id.slice(0, 12),
+          name: c.Names[0]?.replace(/^\//, "") ?? c.Id.slice(0, 12),
+          image: c.Image,
+          state: info.State.Status,
+          health: mapHealth(healthStatus, info.State.Status),
+          restartCount: info.RestartCount,
+          status: c.Status,
+        } satisfies DockerContainerHealth;
+      })
   );
 
   return results.sort((a, b) => a.name.localeCompare(b.name));

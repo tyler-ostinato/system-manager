@@ -16,6 +16,12 @@ export const kubeNamespaces = sqliteTable("kube_namespaces", {
   enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
 });
 
+export const dockerContainers = sqliteTable("docker_containers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  containerName: text("container_name").notNull().unique(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+});
+
 export const rcloneJobs = sqliteTable("rclone_jobs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
