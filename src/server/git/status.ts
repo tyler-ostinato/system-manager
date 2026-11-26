@@ -3,7 +3,23 @@ import fs from "node:fs";
 import path from "node:path";
 import type { GitRepoStatus, GitSyncState } from "@/server/types";
 
-export const WATCH_ROOT = process.env.WATCH_ROOT ?? "/watch";
+// Repo paths are stored in the DB in their in-container form (`/watch/<name>`)
+// so the container and a host-side `next dev` can share the same database.
+const STORED_ROOT = "/watch";
+
+// Where the watched directories actually live for this process. In Docker this
+// is the `/watch` mount; on the host it falls back to the directory
+// docker-compose mounts there (~/development).
+export const WATCH_ROOT =
+  process.env.WATCH_ROOT ??
+  (fs.existsSync(STORED_ROOT) ? STORED_ROOT : path.join(process.env.HOME ?? "", "development"));
+
+/** Map a stored `/watch/...` path to its location on this machine. */
+function resolveWatchPath(storedPath: string): string {
+  const rel = path.relative(STORED_ROOT, storedPath);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return storedPath;
+  return path.join(WATCH_ROOT, rel);
+}
 
 export function scanWatchRootForRepos(): { path: string; label: string }[] {
   if (!fs.existsSync(WATCH_ROOT)) return [];
@@ -12,7 +28,7 @@ export function scanWatchRootForRepos(): { path: string; label: string }[] {
     .readdirSync(WATCH_ROOT, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .filter((entry) => fs.existsSync(path.join(WATCH_ROOT, entry.name, ".git")))
-    .map((entry) => ({ path: path.join(WATCH_ROOT, entry.name), label: entry.name }));
+    .map((entry) => ({ path: path.join(STORED_ROOT, entry.name), label: entry.name }));
 }
 
 export function scanWatchRootForNonRepos(): { path: string; label: string }[] {
@@ -23,7 +39,7 @@ export function scanWatchRootForNonRepos(): { path: string; label: string }[] {
     .filter((entry) => entry.isDirectory())
     .filter((entry) => !entry.name.startsWith("."))
     .filter((entry) => !fs.existsSync(path.join(WATCH_ROOT, entry.name, ".git")))
-    .map((entry) => ({ path: path.join(WATCH_ROOT, entry.name), label: entry.name }));
+    .map((entry) => ({ path: path.join(STORED_ROOT, entry.name), label: entry.name }));
 }
 
 export async function getRepoStatus(
@@ -35,7 +51,9 @@ export async function getRepoStatus(
     label: repo.label,
   };
 
-  if (!fs.existsSync(repo.path)) {
+  const diskPath = resolveWatchPath(repo.path);
+
+  if (!fs.existsSync(diskPath)) {
     return {
       ...base,
       branch: null,
@@ -49,7 +67,7 @@ export async function getRepoStatus(
   }
 
   try {
-    const git = simpleGit(repo.path);
+    const git = simpleGit(diskPath);
     const status = await git.status();
     const remotes = await git.getRemotes();
 
