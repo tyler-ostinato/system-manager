@@ -4,11 +4,15 @@ services:
     # kind's kubeconfig points the API server at 127.0.0.1:<port> on the host,
     # which only resolves correctly if the container shares the host network.
     network_mode: host
+    # Run as the host user so files in ./data stay writable by a host-side
+    # `next dev` sharing the same DB, and so 0600 configs (~/.kube, rclone)
+    # are readable without root.
+    user: "${UID:-1000}:${GID:-1000}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ${HOME}/.kube:/kube:ro
       - ${HOME}/development:/watch:ro
-      - ${HOME}/.config/rclone:/root/.config/rclone:ro
+      - ${HOME}/.config/rclone:/rclone:ro
       - ./data:/data
     environment:
       - HOSTNAME=0.0.0.0
@@ -17,6 +21,9 @@ services:
       - SQLITE_PATH=/data/system-manager.db
       - WATCH_ROOT=/watch
       - DOCKER_SOCKET=/var/run/docker.sock
+      - RCLONE_CONFIG=/rclone/rclone.conf
+      # Writable home for rclone's cache and other tools that expect one.
+      - HOME=/tmp
     group_add:
       - "${DOCKER_GID:-999}"
     restart: unless-stopped
