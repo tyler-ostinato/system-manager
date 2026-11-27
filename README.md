@@ -40,16 +40,16 @@ Backup jobs are managed at `/settings/rclone`, but the app itself can't create r
 ```bash
 rclone config create gcs "google cloud storage" \
   project_number <your-gcp-project-id> \
-  service_account_file /watch/config-backup/gcs-key.json \
+  service_account_file /root/.config/rclone/gcs-key.json \
   bucket_policy_only true
 ```
 
-**Important:** any file paths inside the remote config (like `service_account_file`) must be paths as seen *inside the container*, not host paths. `docker-compose.yml` mounts `${HOME}/development` to `/watch` (read-only) — so a key file at `~/development/config-backup/gcs-key.json` on the host must be referenced as `/watch/config-backup/gcs-key.json` in `rclone.conf`, or rclone will fail with `no such file or directory` when the job runs inside the container.
+**Important:** any file paths inside the remote config (like `service_account_file`) must be paths as seen *inside the container*, not host paths. Keep the key at `~/.config/rclone/gcs-key.json` on the host (mode 600); `docker-compose.yml` mounts `~/.config/rclone` at `/root/.config/rclone`, so `rclone.conf` references it as `/root/.config/rclone/gcs-key.json`. Otherwise rclone fails with `no such file or directory` when the job runs inside the container.
 
 To update an existing remote:
 
 ```bash
-rclone config update gcs service_account_file /watch/config-backup/gcs-key.json
+rclone config update gcs service_account_file /root/.config/rclone/gcs-key.json
 ```
 
 ### 2. Create the job in the UI
@@ -61,6 +61,19 @@ Optional per-job "Filter rules" (rclone filter syntax, e.g. `- transcodes/**`) e
 ### 3. Verify
 
 Trigger a manual run from the jobs table and click the job row to view recent run logs before trusting the schedule.
+
+## Restoring from backup
+
+`scripts/restore.sh` pulls backups from GCS back onto the host using the host's `rclone`. It doesn't need system-manager to be running. It reads `~/.config/rclone/rclone.conf` and overrides the key path with the host path.
+
+```bash
+scripts/restore.sh --list                    # apps it knows about
+scripts/restore.sh --dry-run radarr          # preview, writes nothing
+scripts/restore.sh --dest /tmp/restore all   # restore into a scratch dir (testing)
+scripts/restore.sh radarr sonarr             # restore into the live app dirs
+```
+
+It uses `rclone copy`, so local files that aren't in GCS are left alone. Stop an app before restoring into its live directory. When you add a backup job, add a matching entry to `APPS` in the script.
 
 ## Deploy on Vercel
 
